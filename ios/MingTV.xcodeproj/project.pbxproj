@@ -25,6 +25,7 @@
 		A1F961370A5C4AEA9D86B9BA /* MingTVCore in Frameworks */ = {isa = PBXBuildFile; productRef = D2B119EC2D2E26FE7F2DDC2F /* MingTVCore */; };
 		A5862ADDDA964D550C96DC4C /* CommonViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8038AFD4A319CE8CD18EBD22 /* CommonViews.swift */; };
 		B123C762A5854E5E56E3B63C /* PlayerModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F378394257D822CBA71401F /* PlayerModel.swift */; };
+		BE9521128652C4F0EEF909B6 /* PlayerGestureOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9975F7BA051E1A803D9B4216 /* PlayerGestureOverlay.swift */; };
 		BE987C99F572AB83CD6C31A3 /* Route.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F79C868E736E732697C910C /* Route.swift */; };
 		C565CB0941FB419E3E3C4A2D /* MingTVApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F508427B703361FAA356423F /* MingTVApp.swift */; };
 		C9A5478B2F75FDDDF0B362CB /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70437086475BABB3CFA54AB4 /* SettingsView.swift */; };
@@ -71,6 +72,7 @@
 		8038AFD4A319CE8CD18EBD22 /* CommonViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommonViews.swift; sourceTree = "<group>"; };
 		824D942EE2BA98448694CE7C /* SmokeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmokeTests.swift; sourceTree = "<group>"; };
 		8A270AF15499D92FC3565773 /* MingTV.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = MingTV.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		9975F7BA051E1A803D9B4216 /* PlayerGestureOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerGestureOverlay.swift; sourceTree = "<group>"; };
 		B302320C5A63FFDF29E3BB00 /* DetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DetailView.swift; sourceTree = "<group>"; };
 		B748120CDF8855368ECCDF48 /* CollectView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollectView.swift; sourceTree = "<group>"; };
 		C23EA6EDC570430C6BCE4D88 /* PlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerView.swift; sourceTree = "<group>"; };
@@ -279,6 +281,7 @@
 			isa = PBXGroup;
 			children = (
 				56098C1B292287F31D53BC27 /* OrientationHelper.swift */,
+				9975F7BA051E1A803D9B4216 /* PlayerGestureOverlay.swift */,
 				D3F27AA03838F05AB9199F77 /* PlayerLayerView.swift */,
 				5F378394257D822CBA71401F /* PlayerModel.swift */,
 				C23EA6EDC570430C6BCE4D88 /* PlayerView.swift */,
@@ -418,6 +421,7 @@
 				C565CB0941FB419E3E3C4A2D /* MingTVApp.swift in Sources */,
 				FC32B46895B5817195BA7966 /* OrientationHelper.swift in Sources */,
 				F59C3D7613FAAB178239516A /* Persistence.swift in Sources */,
+				BE9521128652C4F0EEF909B6 /* PlayerGestureOverlay.swift in Sources */,
 				9723E6B837AF6E4F6DC2C545 /* PlayerLayerView.swift in Sources */,
 				B123C762A5854E5E56E3B63C /* PlayerModel.swift in Sources */,
 				984D2F7727A79EE919CF2F92 /* PlayerView.swift in Sources */,

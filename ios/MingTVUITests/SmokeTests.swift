@@ -35,6 +35,44 @@ final class SmokeTests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "ep-")).firstMatch
     }
 
+    /// 唤起播放页控制层 (进度条/时间/全屏键随控制层 10s 自动隐藏, 隐藏时这些元素不存在)。
+    /// 幂等: 已在显示中则直接返回。点击点选在视频左上方空白处, 避开中央播放键与右下全屏键。
+    private func revealPlayerControls() {
+        if app.staticTexts["player-time-total"].waitForExistence(timeout: 1) { return }
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.10)).tap()
+        _ = app.staticTexts["player-time-total"].waitForExistence(timeout: 5)
+    }
+
+    /// 收起播放页控制层 (幂等): 手势需在控制层收起时更可靠, 避免底部按钮抢走触摸。
+    private func hidePlayerControls() {
+        if app.staticTexts["player-time-total"].exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.10)).tap()
+            sleep(1)
+        }
+    }
+
+    /// 按归一化坐标做一次拖拽
+    private func dragPlayer(from: CGVector, to: CGVector) {
+        app.coordinate(withNormalizedOffset: from)
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: to))
+    }
+
+    /// 等播放器起播并解析出总时长(真实拉流, 时长解析比 UI 慢), 返回总秒数。
+    @discardableResult
+    private func waitPlayerDuration(_ testName: String, timeout: TimeInterval = 60) -> Double {
+        let totLabel = app.staticTexts["player-time-total"]
+        let deadline = Date().addingTimeInterval(timeout)
+        var total: Double = 0
+        while Date() < deadline {
+            revealPlayerControls()
+            total = Self.seconds(from: totLabel.label)
+            if total > 0 { return total }
+            sleep(3)
+        }
+        XCTFail("[\(testName)] 总时长始终为 0, 播放器未起播 (\(totLabel.label))")
+        return total
+    }
+
     /// 等开屏结束 + 首页就绪
     private func waitHome(_ testName: String) {
         if !cap("主页").waitForExistence(timeout: 60) {
@@ -192,8 +230,7 @@ final class SmokeTests: XCTestCase {
         // 拖动进度条: 左侧当前进度需跟随拖动(而不是继续显示播放位置), 右上是总时长
         let curLabel = app.staticTexts["player-time-current"]
         let totLabel = app.staticTexts["player-time-total"]
-        XCTAssertTrue(totLabel.waitForExistence(timeout: 10), "播放页缺少总进度显示")
-        let total = Self.seconds(from: totLabel.label)
+        let total = waitPlayerDuration("test01")
         XCTAssertGreaterThan(total, 0, "总时长为 0, 无法验证拖动 (\(totLabel.label))")
 
         let slider = app.sliders["player-slider"]
@@ -224,6 +261,7 @@ final class SmokeTests: XCTestCase {
                              "拖到约 75% 后当前进度是 \(curLabel.label), 总长 \(totLabel.label)")
 
         // 全屏键: 竖屏 → 横屏 → 退出回竖屏
+        revealPlayerControls()
         let fullBtn = app.buttons["player-enter-fullscreen"]
         if fullBtn.waitForExistence(timeout: 8) {
             fullBtn.tap()
@@ -423,5 +461,73 @@ final class SmokeTests: XCTestCase {
         snap("18-直播收起回竖屏")
 
         tapBack()
+    }
+
+    // MARK: - 8 播放页手势 (横拖快进快退 / 左竖拖亮度 / 右竖拖音量)
+
+    func test08_PlayerGestures() throws {
+        waitHome("首页")
+        guard firstPoster().waitForExistence(timeout: 30) else {
+            XCTFail("首页海报未加载")
+            snap("19-FAIL-首页无海报")
+            return
+        }
+        firstPoster().tap()
+        let playBtn = app.buttons["detail-play"]
+        guard playBtn.waitForExistence(timeout: 30) else {
+            XCTFail("详情页未打开")
+            return
+        }
+        playBtn.tap()
+        guard app.buttons["player-close"].waitForExistence(timeout: 25) else {
+            XCTFail("播放页未打开")
+            return
+        }
+        sleep(15)                       // 等起播
+
+        let totLabel = app.staticTexts["player-time-total"]
+        let total = waitPlayerDuration("test08")
+        XCTAssertGreaterThan(total, 60, "总时长过短, 无法验证手势快进 (\(totLabel.label))")
+
+        let cur = app.staticTexts["player-time-current"]
+        // 竖屏视频区在顶部 16:9, 取上沿往下 ~12% 高度处为手势区中心(避开中央播放键/底部进度条)
+        let y: CGFloat = 0.12
+        revealPlayerControls()
+        let before = Self.seconds(from: cur.label)
+
+        // 横向右滑 = 快进 (手势层需不被控制层按钮遮挡, 故先收起控制层)
+        hidePlayerControls()
+        dragPlayer(from: CGVector(dx: 0.25, dy: y), to: CGVector(dx: 0.8, dy: y))
+        sleep(2)
+        revealPlayerControls()
+        let afterFwd = Self.seconds(from: cur.label)
+        XCTAssertGreaterThan(afterFwd - before, 5,
+                             "横滑右未快进 (before=\(before) after=\(afterFwd))")
+        snap("19-手势快进")
+
+        // 横向左滑 = 快退
+        hidePlayerControls()
+        dragPlayer(from: CGVector(dx: 0.8, dy: y), to: CGVector(dx: 0.2, dy: y))
+        sleep(2)
+        revealPlayerControls()
+        let afterBack = Self.seconds(from: cur.label)
+        XCTAssertLessThan(afterBack, afterFwd - 5,
+                          "横滑左未快退 (afterFwd=\(afterFwd) afterBack=\(afterBack))")
+        snap("20-手势快退")
+
+        // 左侧竖滑 = 亮度, 右侧竖滑 = 音量。
+        // 系统亮度/音量无法从 UI 取回断言(HUD 只在拖动中显示), 这里只确保手势不导致异常、界面仍可交互。
+        hidePlayerControls()
+        dragPlayer(from: CGVector(dx: 0.2, dy: y), to: CGVector(dx: 0.2, dy: y + 0.1))
+        sleep(1)
+        dragPlayer(from: CGVector(dx: 0.8, dy: y), to: CGVector(dx: 0.8, dy: y + 0.1))
+        sleep(1)
+        XCTAssertTrue(app.buttons["player-close"].exists, "竖滑亮度/音量后播放页异常")
+        snap("21-手势亮度音量")
+
+        app.buttons["player-close"].firstMatch.tap()
+        sleep(2)
+        tapBack()
+        if !cap("主页").waitForExistence(timeout: 8) { tapBack() }
     }
 }

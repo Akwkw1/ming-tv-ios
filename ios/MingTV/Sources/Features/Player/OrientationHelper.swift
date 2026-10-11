@@ -29,6 +29,20 @@ enum OrientationHelper {
         refresh()
     }
 
+    /// 退出播放页: 先显式转回竖屏, 再放开自由旋转。
+    ///
+    /// 为什么不直接用 `restoreFreeRotation`: iOS 16+ 放宽方向限制后系统不会自动把界面
+    /// 转回竖屏, 于是横屏全屏下退出, 首页会一直停在横屏(实测复现)。这里先请求一次竖屏,
+    /// 等界面转回后再恢复自由旋转, 保证退出后首页是竖屏。
+    static func restorePortraitAfterPlayer() {
+        apply(lock: .portrait, request: .portrait)
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            AppDelegate.orientationLock = .allButUpsideDown
+            refresh()
+        }
+    }
+
     private static func apply(lock: UIInterfaceOrientationMask, request mask: UIInterfaceOrientationMask) {
         AppDelegate.orientationLock = lock
         // 先让系统按新的锁重算"支持方向", 再请求几何方向。

@@ -49,8 +49,8 @@ struct PlayerView: View {
             hideTask?.cancel()
             saveHistory()
             model.stop()
-            // 退出播放页后放开方向限制, 恢复自由旋转
-            OrientationHelper.restoreFreeRotation()
+            // 退出播放页: 先转回竖屏再放开自由旋转, 避免首页停在横屏
+            OrientationHelper.restorePortraitAfterPlayer()
         }
     }
 
@@ -151,11 +151,15 @@ struct PlayerView: View {
             PlayerLayerView(player: model.player)
                 .ignoresSafeArea()
 
-            // 点击层只垫在视频上方、所有控件下方: 点空白处显示/隐藏控制层。
+            // 手势层只垫在视频上方、所有控件下方: 单击显隐控制层, 横拖进度, 左竖拖亮度, 右竖拖音量。
             // 注意 ZStack 里后面的视图盖在上面 —— 控件必须排在它之后, 否则点击会被这层吞掉。
-            Color.clear
-                .contentShape(Rectangle())
-                .onTapGesture { toggleControls() }
+            PlayerGestureOverlay(
+                position: model.position,
+                duration: model.duration,
+                onSeek: { model.seek(to: $0) },
+                onTap: { toggleControls() },
+                onInteraction: { scheduleAutoHide(seconds: autoHideAfter) }
+            )
 
             // 控制层排在顶部条之前(即在其下方): 控制层里那层全屏压暗色原来盖在
             // 「退出全屏」键上, 把点击全吃掉了 —— 表现就是横屏要连点好几次才转回竖屏。
@@ -172,26 +176,24 @@ struct PlayerView: View {
         }
     }
 
-    // MARK: - 竖屏控制层 (对齐爱奇艺/腾讯视频: 左上关闭、中央播放、右下全屏键)
+    // MARK: - 竖屏控制层 (对齐爱奇艺/腾讯视频: 中央播放、右下全屏键; 关闭键在视频下方信息行)
 
     private var portraitVideoOverlay: some View {
         ZStack {
-            // 点击层垫底: 点空白显示/隐藏控制层 (竖屏 10s 自动隐藏后点屏幕唤起)
-            Color.clear
-                .contentShape(Rectangle())
-                .onTapGesture { toggleControls() }
+            // 手势层垫底: 单击显隐控制层, 横拖进度, 左竖拖亮度, 右竖拖音量
+            PlayerGestureOverlay(
+                position: model.position,
+                duration: model.duration,
+                onSeek: { model.seek(to: $0) },
+                onTap: { toggleControls() },
+                onInteraction: { scheduleAutoHide(seconds: autoHideAfter) }
+            )
 
             Color.black.opacity(model.showControls ? 0.22 : 0)
+                .allowsHitTesting(false)
 
             if model.showControls {
                 VStack(spacing: 0) {
-                    HStack(spacing: 8) {
-                        RoundIconButton(symbol: "xmark", id: "player-close", size: 36) { dismiss() }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.top, 10)
-
                     Spacer(minLength: 0)
 
                     if model.isLoading {
@@ -258,7 +260,14 @@ struct PlayerView: View {
                 range: 0...max(model.duration, 1),
                 tint: UIColor(SM.primary),
                 onEditingChanged: { editing in
-                    if !editing, let v = scrubbing { model.seek(to: v); scrubbing = nil }
+                    if editing {
+                        // 拖动进度条期间不要自动隐藏控制层, 否则滑块会中途消失
+                        hideTask?.cancel()
+                    } else if let v = scrubbing {
+                        model.seek(to: v)
+                        scrubbing = nil
+                        scheduleAutoHide(seconds: autoHideAfter)
+                    }
                 }
             )
             .frame(height: 28)
@@ -297,12 +306,10 @@ struct PlayerView: View {
     private func controlsOverlay() -> some View {
         if model.showControls || model.isLoading || model.errorText != nil {
             ZStack {
-                // 压暗层会挡住下面那层点击层, 所以自己也接一次点击 —— 否则控制层可见时
-                // 点空白处没有任何反应。
+                // 压暗层不拦触摸(显隐/手势统一交给下层手势层), 否则控制层可见时无法拖动调进度
                 Color.black.opacity(0.28)
                     .ignoresSafeArea()
-                    .contentShape(Rectangle())
-                    .onTapGesture { toggleControls() }
+                    .allowsHitTesting(false)
 
                 VStack {
                     Spacer()
@@ -334,14 +341,13 @@ struct PlayerView: View {
         }
     }
 
-    /// 横屏顶部条: 退出全屏 / 关闭 / 标题 —— 常驻显示(对齐爱奇艺, 避免控制层隐藏后找不到返回键)
+    /// 横屏顶部条: 退出全屏 / 标题 —— 常驻显示(对齐爱奇艺, 避免控制层隐藏后找不到返回键)
     private var landscapeTopBar: some View {
         HStack(spacing: 10) {
             RoundIconButton(symbol: "arrow.down.right.and.arrow.up.left",
                             id: "player-exit-fullscreen") {
                 OrientationHelper.enterPortrait()
             }
-            RoundIconButton(symbol: "xmark", id: "player-close") { dismiss() }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.title).font(SMFont.small).foregroundStyle(.white).lineLimit(1)

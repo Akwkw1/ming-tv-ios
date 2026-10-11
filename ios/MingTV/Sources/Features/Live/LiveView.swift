@@ -27,8 +27,8 @@ struct LiveView: View {
         .onDisappear {
             hideTask?.cancel()
             model.stop()
-            // 退出直播页后放开方向限制, 恢复自由旋转
-            OrientationHelper.restoreFreeRotation()
+            // 退出直播页: 先转回竖屏再放开自由旋转, 避免首页停在横屏
+            OrientationHelper.restorePortraitAfterPlayer()
         }
     }
 
@@ -59,6 +59,9 @@ struct LiveView: View {
     private var videoArea: some View {
         ZStack {
             PlayerLayerView(player: model.player)
+
+            // 竖屏直播无控制层显隐, 手势只用于亮度(左)/音量(右)
+            PlayerGestureOverlay(seekEnabled: false, onTap: {})
 
             if model.playError != nil || model.playingChannelName.isEmpty {
                 VStack(spacing: 8) {
@@ -112,17 +115,16 @@ struct LiveView: View {
                 .padding(16)
             }
 
-            // 点击层垫在视频之上、控件之下 (ZStack 里后面的视图盖在上面)
-            Color.clear
-                .contentShape(Rectangle())
-                .onTapGesture { toggleControls() }
+            // 手势层垫在视频之上、控件之下: 单击显隐控制层, 左竖拖亮度, 右竖拖音量 (直播不支持拖动进度)
+            PlayerGestureOverlay(seekEnabled: false, onTap: { toggleControls() }) {
+                scheduleAutoHide()
+            }
 
             if model.showControls {
-                // 这层压暗色也会挡住下面的点击层, 所以自己接一次点击
+                // 压暗层不拦触摸, 显隐/手势统一交给下层手势层
                 Color.black.opacity(0.28)
                     .ignoresSafeArea()
-                    .contentShape(Rectangle())
-                    .onTapGesture { toggleControls() }
+                    .allowsHitTesting(false)
                 landscapeBottomBar
             }
 

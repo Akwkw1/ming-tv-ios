@@ -74,6 +74,12 @@ public enum PlayUrlResolver {
             return PlaybackRequest(url: raw, headers: headers)
         }
 
+        // 苹果CMS 网页播放页 (/play/xxx): 追加 /index.m3u8 即为真实播放列表.
+        // 虎牙 / 金鹰 / 光速 等采集站的 vod_play_url 大量是这种形态, 不改写则 AVPlayer 必然失败.
+        if let direct = cmsPlayPageURL(raw) {
+            return PlaybackRequest(url: direct, headers: headers)
+        }
+
         // 非直链: 尝试 parses 解析链
         if let parses = config?.parses, !parses.isEmpty,
            let resolved = await parseChain(raw, parses: parses) {
@@ -82,6 +88,22 @@ public enum PlayUrlResolver {
 
         // 兜底: 原样交给播放器 (部分源实际仍可直接播)
         return PlaybackRequest(url: raw, headers: headers)
+    }
+
+    /// 苹果CMS 网页播放页 → 直链播放列表.
+    /// 形如 `https://hd.kuktxu.com/play/epYR1DNa` (无扩展名), 真实流地址为末尾追加 `/index.m3u8`.
+    /// 只处理 `/play/` 与 `/vodplay/` 两类路径, 避免误改普通网页.
+    static func cmsPlayPageURL(_ raw: String) -> String? {
+        guard let comps = URLComponents(string: raw),
+              let scheme = comps.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = comps.host, !host.isEmpty else { return nil }
+        let path = comps.path
+        let lower = path.lowercased()
+        guard lower.contains("/play/") || lower.contains("/vodplay/") else { return nil }
+        guard let last = lower.split(separator: "/").last, !last.contains(".") else { return nil }
+        var out = comps
+        out.path = path.hasSuffix("/") ? path + "index.m3u8" : path + "/index.m3u8"
+        return out.url?.absoluteString
     }
 
     /// 依次尝试 parses 链路, 从返回 JSON 中抽取可播放地址

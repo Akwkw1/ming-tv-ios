@@ -193,8 +193,8 @@ public enum BuiltinLive {
         "https://raw.githubusercontent.com/YanG-1989/m3u/main/Gather.m3u",
     ]
     /// 兜底 EPG (对应 Android: EpgManager.DEFAULT_EPG_URLS)
+    /// 2026-12 实测: epg.112114.xyz 已连续超时, 换用 epg.pw 的 XMLTV 全量节目单.
     public static let epgURLs: [String] = [
-        "https://epg.112114.xyz/pp.xml",
-        "http://epg.112114.xyz/pp.xml",
+        "https://epg.pw/xmltv/epg_CN.xml",
     ]
 }

@@ -121,6 +121,11 @@ final class PlayerModel: @unchecked Sendable {
     }
 
     func loadCurrent() async {
+        await loadCurrent(plainOnly: false)
+    }
+
+    /// - Parameter plainOnly: 第二轮重试, 不注入任何自定义请求头
+    private func loadCurrent(plainOnly: Bool) async {
         guard episodes.indices.contains(index) else {
             errorText = "没有可播放的剧集"
             return
@@ -136,7 +141,7 @@ final class PlayerModel: @unchecked Sendable {
                                                    extraHeaders: extraHeaders)
 
         // m3u8 去广告: 先探测是否含广告, 命中则改走本地转发(边取边过滤)
-        if adFilterEnabled, let playlistURL = URL(string: request.url),
+        if !plainOnly, adFilterEnabled, let playlistURL = URL(string: request.url),
            let removed = await AdFilter.probe(playlistURL, headers: request.headers), removed > 0,
            let proxied = await LocalPlaylistServer.shared.proxiedURL(for: playlistURL,
                                                                     headers: request.headers) {
@@ -151,7 +156,9 @@ final class PlayerModel: @unchecked Sendable {
         }
 
         statusObservation?.invalidate()
-        let item = PlaybackAsset.makeItem(url: url, headers: request.headers)
+        // 部分源的防盗链头会触发 CDN 拒绝(401/403), 不加头反而能播, 因此失败后重试一次裸地址
+        let headers = plainOnly ? [:] : request.headers
+        let item = PlaybackAsset.makeItem(url: url, headers: headers)
         statusObservation = item.observe(\.status, options: [.new, .initial]) { [weak self] item, _ in
             // KVO 可能不在主线程回调, 统一回落主线程再改 UI 状态
             DispatchQueue.main.async {
@@ -170,6 +177,10 @@ final class PlayerModel: @unchecked Sendable {
                     self.player.rate = Float(self.speed)
                     Task { await self.loadAudioTracks() }
                 case .failed:
+                    if !plainOnly, !headers.isEmpty {
+                        Task { await self.loadCurrent(plainOnly: true) }
+                        return
+                    }
                     self.isLoading = false
                     let ns = item.error as NSError?
                     self.errorText = ns.map { "播放失败: \($0.domain) \($0.code)" } ?? "播放失败"

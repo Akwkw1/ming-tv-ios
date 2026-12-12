@@ -1,23 +1,20 @@
 import Foundation
 
 /// 已验证的苹果CMS 采集源清单 (type 1).
-/// 这些是 2026-10 实测可连通的源; 采集站域名新陈代谢很快, 生产版必须保留
-/// "多源管理 + 失效自动跳过" 能力, 不能写死.
+/// 2026-12 实测: 列表/详情/首集 m3u8 三段全部可用的源, 按接口响应速度排序.
+/// 采集站域名新陈代谢很快, 生产版必须保留 "多源管理 + 失效自动跳过" 能力, 不能写死.
 public enum SourceRegistry {
 
     public static let verified: [Site] = [
-        Site(key: "ffzy",   name: "非凡资源", type: 1, api: "http://cj.ffzyapi.com/api.php/provide/vod/"),
-        Site(key: "lzi",    name: "量子资源", type: 1, api: "http://cj.lziapi.com/api.php/provide/vod/"),
         Site(key: "zuid",   name: "最大资源", type: 1, api: "https://api.zuidapi.com/api.php/provide/vod/"),
-        Site(key: "sdzy",   name: "闪电资源", type: 1, api: "https://sdzyapi.com/api.php/provide/vod/"),
         Site(key: "gs",     name: "光速资源", type: 1, api: "https://api.guangsuapi.com/api.php/provide/vod/"),
-        Site(key: "bfzy",   name: "暴风资源", type: 1, api: "https://bfzyapi.com/api.php/provide/vod/"),
+        Site(key: "wujin",  name: "无尽资源", type: 1, api: "https://api.wujinapi.me/api.php/provide/vod/"),
+        Site(key: "bdzy",   name: "百度资源", type: 1, api: "https://api.apibdzy.com/api.php/provide/vod/"),
+        Site(key: "zy360",  name: "360资源",  type: 1, api: "https://360zy.com/api.php/provide/vod/"),
         Site(key: "huya",   name: "虎牙资源", type: 1, api: "https://www.huyaapi.com/api.php/provide/vod/"),
-        Site(key: "modu",   name: "魔都资源", type: 1, api: "https://www.mdzyapi.com/api.php/provide/vod/"),
-        Site(key: "p2100",  name: "飘零资源", type: 1, api: "https://p2100.net/api.php/provide/vod/"),
-        Site(key: "dytt",   name: "电影天堂", type: 1, api: "https://caiji.dyttzyapi.com/api.php/provide/vod/"),
         Site(key: "jy",     name: "金鹰资源", type: 1, api: "https://jyzyapi.com/api.php/provide/vod/"),
-        Site(key: "xinlang",name: "新浪资源", type: 1, api: "https://api.xinlangapi.com/xinlangapi.php/provide/vod/"),
+        Site(key: "ffzy",   name: "非凡资源", type: 1, api: "https://api.ffzyapi.com/api.php/provide/vod/"),
+        Site(key: "kc",     name: "快车资源", type: 1, api: "https://kuaichezy.com/api.php/provide/vod/"),
     ]
 
     public struct ProbeResult: Sendable {

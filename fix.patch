@@ -1,0 +1,245 @@
+diff --git a/ios/MingTV/Sources/Features/Live/LiveView.swift b/ios/MingTV/Sources/Features/Live/LiveView.swift
+index ae7c745..8938789 100644
+--- a/ios/MingTV/Sources/Features/Live/LiveView.swift
++++ b/ios/MingTV/Sources/Features/Live/LiveView.swift
+@@ -9,6 +9,8 @@ struct LiveView: View {
+ 
+     @State private var model = LiveModel()
+     @State private var isLandscape = false
++    /// 全屏态由按钮显式驱动: iPad 上系统拒绝程序化转屏, 不能再用设备方向当全屏判断
++    @State private var isFullscreen = false
+     @State private var hideTask: Task<Void, Never>?
+ 
+     var body: some View {
+@@ -16,10 +18,14 @@ struct LiveView: View {
+             let portrait = geo.size.height >= geo.size.width
+             ZStack {
+                 SM.bgGradient.ignoresSafeArea()
+-                if portrait { portraitLayout } else { landscapeLayout }
++                if isFullscreen && !portrait { landscapeLayout } else { portraitLayout }
+             }
+             .onAppear { isLandscape = !portrait }
+-            .onChange(of: portrait) { _, nowPortrait in isLandscape = !nowPortrait }
++            .onChange(of: portrait) { _, nowPortrait in
++                isLandscape = !nowPortrait
++                // 物理转回竖屏即视为退出全屏
++                if nowPortrait { isFullscreen = false }
++            }
+         }
+         .statusBarHidden(isLandscape)
+         .toolbar(.hidden, for: .navigationBar)
+@@ -83,6 +89,7 @@ struct LiveView: View {
+                     RoundIconButton(symbol: "arrow.up.left.and.arrow.down.right",
+                                     id: "live-enter-fullscreen", size: 36) {
+                         model.showControls = true
++                        isFullscreen = true
+                         scheduleAutoHide()
+                         OrientationHelper.enterLandscape()
+                     }
+@@ -140,6 +147,7 @@ struct LiveView: View {
+         HStack(spacing: 10) {
+             RoundIconButton(symbol: "arrow.down.right.and.arrow.up.left",
+                             id: "live-exit-fullscreen") {
++                isFullscreen = false
+                 OrientationHelper.enterPortrait()
+             }
+             RoundIconButton(symbol: "xmark", id: "live-close") { dismiss() }
+diff --git a/ios/MingTV/Sources/Features/Player/OrientationHelper.swift b/ios/MingTV/Sources/Features/Player/OrientationHelper.swift
+index ed7996f..08204dd 100644
+--- a/ios/MingTV/Sources/Features/Player/OrientationHelper.swift
++++ b/ios/MingTV/Sources/Features/Player/OrientationHelper.swift
+@@ -9,13 +9,27 @@ import UIKit
+ @MainActor
+ enum OrientationHelper {
+ 
++    /// 只有 iPhone 能靠程序化转屏切换全屏。
++    ///
++    /// iPad / iPadOS 26+ 起应用都跑在可缩放窗口里: 系统会忽略
++    /// `supportedInterfaceOrientationsFor`, `requestGeometryUpdate` 直接失败
++    /// (日志: "The current windowing mode does not allow for programmatic changes to
++    /// interface orientation"), 于是「点左上角收起」什么都不发生。
++    /// 所以 iPad 上这里什么都不做, 全屏/收起完全交给播放页自己的布局状态
++    /// (`PlayerView.isFullscreen` / `LiveView.isFullscreen`), 不依赖设备方向。
++    static var canRotateProgrammatically: Bool {
++        UIDevice.current.userInterfaceIdiom == .phone
++    }
++
+     /// 转横屏。请求"任意横向"而不是写死 landscapeRight ——
+     /// 写死会出现「画面相对用户转了 90°」: 手机实际是另一个横向方向时系统不会翻转过来。
+     static func enterLandscape() {
++        guard canRotateProgrammatically else { return }
+         apply(lock: .landscape, request: .landscape)
+     }
+ 
+     static func enterPortrait() {
++        guard canRotateProgrammatically else { return }
+         apply(lock: .portrait, request: .portrait)
+     }
+ 
+@@ -25,6 +39,7 @@ enum OrientationHelper {
+ 
+     /// 播放页关闭时恢复自由旋转
+     static func restoreFreeRotation() {
++        guard canRotateProgrammatically else { return }
+         AppDelegate.orientationLock = .allButUpsideDown
+         refresh()
+     }
+@@ -35,6 +50,7 @@ enum OrientationHelper {
+     /// 转回竖屏, 于是横屏全屏下退出, 首页会一直停在横屏(实测复现)。这里先请求一次竖屏,
+     /// 等界面转回后再恢复自由旋转, 保证退出后首页是竖屏。
+     static func restorePortraitAfterPlayer() {
++        guard canRotateProgrammatically else { return }
+         apply(lock: .portrait, request: .portrait)
+         Task { @MainActor in
+             try? await Task.sleep(nanoseconds: 600_000_000)
+diff --git a/ios/MingTV/Sources/Features/Player/PlayerView.swift b/ios/MingTV/Sources/Features/Player/PlayerView.swift
+index 6edb1e3..3c76f65 100644
+--- a/ios/MingTV/Sources/Features/Player/PlayerView.swift
++++ b/ios/MingTV/Sources/Features/Player/PlayerView.swift
+@@ -17,6 +17,9 @@ struct PlayerView: View {
+     @State private var scrubbing: Double?
+     /// 当前方向, 用于决定控制层自动隐藏时长(竖屏 10s / 横屏 5s)
+     @State private var isPortrait = true
++    /// 全屏态。由「全屏 / 收起」按钮显式驱动, 不再用设备方向反推 ——
++    /// iPad 上系统拒绝程序化转屏, 靠方向判断会永远停在横屏全屏、收不起来。
++    @State private var isFullscreen = false
+ 
+     /// 音轨按钮文案: 未选择时只显示"音轨"
+     private var audioTitle: String {
+@@ -28,11 +31,19 @@ struct PlayerView: View {
+         GeometryReader { geo in
+             let portrait = geo.size.height >= geo.size.width
+             Group {
+-                if portrait { portraitLayout(geo) } else { landscapeLayout(geo) }
++                if isFullscreen {
++                    if portrait { portraitFullscreenLayout(geo) } else { landscapeLayout(geo) }
++                } else {
++                    compactLayout(geo)
++                }
+             }
+                 .background { Color.black.ignoresSafeArea() }
+                 .onAppear { isPortrait = portrait }
+-                .onChange(of: portrait) { _, newValue in isPortrait = newValue }
++                .onChange(of: portrait) { _, newValue in
++                    isPortrait = newValue
++                    // 物理转回竖屏即视为退出全屏
++                    if newValue { isFullscreen = false }
++                }
+         }
+         .statusBarHidden()
+         .task {
+@@ -56,22 +67,59 @@ struct PlayerView: View {
+ 
+     // MARK: - 竖屏: 视频在上, 选集在下
+ 
+-    private func portraitLayout(_ geo: GeometryProxy) -> some View {
+-        VStack(spacing: 0) {
+-            ZStack {
+-                PlayerLayerView(player: model.player)
+-                portraitVideoOverlay
++    /// 非全屏布局: 竖屏上下排(视频在上、选集在下), 宽屏并排(视频在左、信息与选集在右)。
++    private func compactLayout(_ geo: GeometryProxy) -> some View {
++        let wide = geo.size.width > geo.size.height
++        return Group {
++            if wide {
++                HStack(spacing: 0) {
++                    videoSurface
++                        .frame(maxWidth: .infinity, maxHeight: .infinity)
++                    VStack(spacing: 0) {
++                        portraitInfo
++                        episodeList
++                    }
++                    .frame(width: min(max(geo.size.width * 0.32, 300), 420))
++                    .background(SM.surface.opacity(0.45))
++                }
++            } else {
++                VStack(spacing: 0) {
++                    videoSurface
++                        .aspectRatio(16.0 / 9.0, contentMode: .fit)
++                        .frame(maxWidth: .infinity)
++                    portraitInfo
++                    episodeList
++                }
+             }
+-            .aspectRatio(16.0 / 9.0, contentMode: .fit)
+-            .frame(maxWidth: .infinity)
+-            .background(.black)
+-
+-            portraitInfo
+-            episodeList
+         }
+         .background(SM.bgGradient.ignoresSafeArea())
+     }
+ 
++    /// 竖屏下的全屏态: 系统不让转屏时( iPad )退化成「只留视频与控件」, 不再显示选集列表。
++    private func portraitFullscreenLayout(_ geo: GeometryProxy) -> some View {
++        ZStack {
++            Color.black.ignoresSafeArea()
++            videoSurface
++                .aspectRatio(16.0 / 9.0, contentMode: .fit)
++                .frame(maxWidth: .infinity)
++        }
++        .overlay(alignment: .topLeading) {
++            RoundIconButton(symbol: "arrow.down.right.and.arrow.up.left",
++                            id: "player-exit-fullscreen-portrait") {
++                exitFullscreen()
++            }
++            .padding(14)
++        }
++    }
++
++    private var videoSurface: some View {
++        ZStack {
++            PlayerLayerView(player: model.player)
++            portraitVideoOverlay
++        }
++        .background(Color.black)
++    }
++
+     private var portraitInfo: some View {
+         VStack(alignment: .leading, spacing: 8) {
+             HStack {
+@@ -226,10 +274,7 @@ struct PlayerView: View {
+ 
+                         RoundIconButton(symbol: "arrow.up.left.and.arrow.down.right",
+                                         id: "player-enter-fullscreen") {
+-                            // 转横屏后把控制层显示出来并重置自动隐藏计时
+-                            model.showControls = true
+-                            scheduleAutoHide()
+-                            OrientationHelper.enterLandscape()
++                            enterFullscreen()
+                         }
+                     }
+                     .padding(.horizontal, 12)
+@@ -346,7 +391,7 @@ struct PlayerView: View {
+         HStack(spacing: 10) {
+             RoundIconButton(symbol: "arrow.down.right.and.arrow.up.left",
+                             id: "player-exit-fullscreen") {
+-                OrientationHelper.enterPortrait()
++                exitFullscreen()
+             }
+ 
+             VStack(alignment: .leading, spacing: 2) {
+@@ -508,6 +553,22 @@ struct PlayerView: View {
+ 
+     // MARK: - 辅助
+ 
++    /// 进入全屏: 切布局(所有设备都生效) + 尝试转横屏(仅 iPhone 会真的转)。
++    private func enterFullscreen() {
++        model.showControls = true
++        isFullscreen = true
++        scheduleAutoHide(seconds: 5)
++        OrientationHelper.enterLandscape()
++    }
++
++    /// 收起全屏: 切回普通布局并尝试转回竖屏。iPad 上系统拒绝转屏也没关系, 布局已经退出全屏。
++    private func exitFullscreen() {
++        model.showControls = true
++        isFullscreen = false
++        scheduleAutoHide(seconds: autoHideAfter)
++        OrientationHelper.enterPortrait()
++    }
++
+     private func toggleControls() {
+         withAnimation(.easeInOut(duration: 0.2)) { model.showControls.toggle() }
+         scheduleAutoHide(seconds: model.showControls ? autoHideAfter : 0)
